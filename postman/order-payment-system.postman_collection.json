@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "Event-Driven Order & Payment Processing System",
+    "description": "Spring Boot microservices demo featuring Kafka Saga, Redis Idempotency, Transactional Outbox, Optimistic Locking, and Dead Letter Topics.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "orderBaseUrl", "value": "http://localhost:8081" },
+    { "key": "inventoryBaseUrl", "value": "http://localhost:8082" },
+    { "key": "paymentBaseUrl", "value": "http://localhost:8083" },
+    { "key": "notificationBaseUrl", "value": "http://localhost:8084" },
+    { "key": "productId", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "idempotencyKey", "value": "demo-order-001" }
+  ],
+  "item": [
+    {
+      "name": "Inventory Service (8082)",
+      "item": [
+        {
+          "name": "List Products",
+          "request": { "method": "GET", "url": "{{inventoryBaseUrl}}/api/products" }
+        },
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"MACBOOK-M4-PRO\",\n  \"name\": \"MacBook Pro M4 14-inch\",\n  \"price\": 1999.00,\n  \"availableStock\": 5\n}"
+            },
+            "url": "{{inventoryBaseUrl}}/api/products"
+          }
+        },
+        {
+          "name": "Get Product by ID (Redis Cached)",
+          "request": { "method": "GET", "url": "{{inventoryBaseUrl}}/api/products/{{productId}}" }
+        },
+        {
+          "name": "Add Stock (Evicts Redis Cache)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"additionalStock\": 5\n}" },
+            "url": "{{inventoryBaseUrl}}/api/products/{{productId}}/stock"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Order Service (8081)",
+      "item": [
+        {
+          "name": "Place Order - Happy Path (201 / Replay 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"11111111-1111-1111-1111-111111111111\",\n  \"items\": [\n    { \"productId\": \"{{productId}}\", \"quantity\": 1, \"unitPrice\": 99.00 }\n  ]\n}"
+            },
+            "url": "{{orderBaseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "Place Order - Payment Failure Rollback (> $5000)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "demo-rollback-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"11111111-1111-1111-1111-111111111111\",\n  \"items\": [\n    { \"productId\": \"{{productId}}\", \"quantity\": 5, \"unitPrice\": 1199.00 }\n  ]\n}"
+            },
+            "url": "{{orderBaseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "Get Order by ID (Live Saga Status)",
+          "request": { "method": "GET", "url": "{{orderBaseUrl}}/api/orders/{{orderId}}" }
+        },
+        {
+          "name": "List All Orders",
+          "request": { "method": "GET", "url": "{{orderBaseUrl}}/api/orders" }
+        }
+      ]
+    },
+    {
+      "name": "Payment Service (8083)",
+      "item": [
+        {
+          "name": "List Payments",
+          "request": { "method": "GET", "url": "{{paymentBaseUrl}}/api/payments" }
+        },
+        {
+          "name": "Get Payment by Order ID",
+          "request": { "method": "GET", "url": "{{paymentBaseUrl}}/api/payments/order/{{orderId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Notification Service (8084)",
+      "item": [
+        {
+          "name": "List Notifications",
+          "request": { "method": "GET", "url": "{{notificationBaseUrl}}/api/notifications" }
+        },
+        {
+          "name": "Get Notifications by Order ID",
+          "request": { "method": "GET", "url": "{{notificationBaseUrl}}/api/notifications/order/{{orderId}}" }
+        }
+      ]
+    }
+  ]
+}
